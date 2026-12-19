@@ -482,6 +482,11 @@ textarea.field-control {min-height:84px;resize:vertical}
 .chart-context output {min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .comparison-count {font-weight:610;white-space:nowrap}
 .chart-controls {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.series-scope {display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:0 2px;font-size:13px;white-space:nowrap}
+.series-scope span {position:relative;width:30px;height:17px;border-radius:99px;border:1px solid var(--pane-edge);background:var(--control)}
+.series-scope span::after {content:"";position:absolute;top:2px;left:2px;width:11px;height:11px;border-radius:50%;background:var(--ink)}
+.series-scope[aria-checked="true"] span {background:var(--accent)}
+.series-scope[aria-checked="true"] span::after {left:15px;background:#fff}
 .comparison-figure {margin-top:13px}
 .comparison-stage {position:relative;--rail-width:clamp(166px,19cqw,236px)}
 .portfolio-stage {--rail-width:clamp(116px,12cqw,144px)}
@@ -555,6 +560,7 @@ button.series-item {pointer-events:auto}
 @media (max-width:760px) {
   .comparison-toolbar {margin-top:13px}
   .chart-context {flex-basis:100%}
+  .device-scope-toolbar .chart-context {flex-basis:0}
 }
 @supports (backdrop-filter:blur(3px)) or (-webkit-backdrop-filter:blur(3px)) {
   @media (prefers-reduced-transparency:no-preference) {
@@ -1596,10 +1602,11 @@ function sampleSeries(from,to,models,read) {
 
 function overviewSeries() {
   const end=stamp(asOf);
-  const eligible=catalog.filter(item=>item.point);
+  const portfolio=state.chartMode==='portfolio';
+  const items=portfolio || state.showAllDevices?catalog:catalog.filter(({device})=>brandKey(device)==='apple');
+  const eligible=items.filter(item=>item.point);
   const earliest=eligible.reduce((date,item)=>Math.min(date,item.model.start),end);
   const start=state.overviewRange==='all' ? earliest : end-Number(state.overviewRange)*DAY;
-  const portfolio=state.chartMode==='portfolio';
   const purchases=new Map();
   let series;
   if (portfolio) {
@@ -1614,7 +1621,7 @@ function overviewSeries() {
       purchases.get(model.start).push(device);
     }
   } else {
-    series=catalog.map(({device,model,point})=>{
+    series=items.map(({device,model,point})=>{
       const archived=device.status==='归档';
       const last=point ? model.events.reduce((date,event)=>
         event.kind==='recovery' && event.date<=end ? Math.max(date,event.date) : date,point.last) : -Infinity;
@@ -1643,10 +1650,12 @@ function overviewChart() {
     state.focusOnly=false;
   }
   const count=series.filter(item=>item.points.length).length;
-  const context=portfolio ? active.length+' 台在用设备' :
-    count===series.length ? count+' 台设备' : count+' / '+series.length+' 台有区间记录';
-  const controls='<div class="comparison-toolbar"><div class="chart-context"><span class="comparison-count">'+context+
-    '</span><output aria-live="polite"></output></div><div class="chart-controls">'+
+  const context=portfolio ? active.length+' 台在用设备' : (state.showAllDevices?'':'Apple · ')+
+    (count===series.length?count+' 台':count+' / '+series.length+' 台有记录');
+  const scope=portfolio?'':'<button type="button" class="series-scope" role="switch" aria-checked="'+
+    state.showAllDevices+'" data-command="toggle-series-scope">显示全部设备<span aria-hidden="true"></span></button>';
+  const controls='<div class="comparison-toolbar'+(portfolio?'':' device-scope-toolbar')+'"><div class="chart-context"><span class="comparison-count">'+context+
+    '</span><output aria-live="polite"></output></div>'+scope+'<div class="chart-controls">'+
     segment('图表时间范围','overviewRange',[['30','近 30 天'],['365','近一年'],['all','全部历史']],state.overviewRange)+'</div></div>';
   const legend=series.map(item=>{
     const {device,archived,points}=item;
@@ -2178,7 +2187,7 @@ const THEME = 'kept-html-preview-theme-v1';
 const viewNames = {overview:'设备摘要',devices:'设备清单'};
 const viewFromURL = () => Object.hasOwn(viewNames,location.hash.slice(1)) ? location.hash.slice(1) : 'overview';
 const collectionDefaults = {status:'全部',category:'全部',brand:'*',sort:'date'};
-const state = {view:viewFromURL(),chartMode:'devices',overviewRange:'all',compareDevice:null,focusOnly:false,rank:'daily',mode:'list',...collectionDefaults,breakdown:'brand',query:'',detailId:null,detailRange:'year'};
+const state = {view:viewFromURL(),chartMode:'devices',showAllDevices:false,overviewRange:'all',compareDevice:null,focusOnly:false,rank:'daily',mode:'list',...collectionDefaults,breakdown:'brand',query:'',detailId:null,detailRange:'year'};
 const plots = new Map();
 let plotCleanups = [];
 let previous = null;
@@ -2879,6 +2888,11 @@ document.addEventListener('click',event=>{
       break;
     }
     case 'reset-date': setDate(localDate());break;
+    case 'toggle-series-scope':
+      state.showAllDevices=!state.showAllDevices;
+      render();
+      if(event.detail===0) main.querySelector('.series-scope').focus({preventScroll:true});
+      break;
     case 'reset-filters':
       Object.assign(state,collectionDefaults);
       button.form.querySelectorAll('input').forEach(input=>{input.checked=input.value===state[input.name]});
