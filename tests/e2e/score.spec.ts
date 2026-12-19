@@ -5,14 +5,24 @@ test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-11-20T10:00:00+08:00"));
 });
 
-test("summary shows all curves, links labels, and keeps the range across modes", async ({ page }) => {
+test("summary defaults to Apple curves, links labels, and keeps the range across modes", async ({ page }) => {
   await page.goto("/#stats");
   await expect(page).toHaveURL(/#overview$/);
   const navigation = page.getByRole("navigation", { name: "主导航" });
   await expect(navigation.getByRole("link")).toHaveText(["摘要", "设备"]);
   await expect(page.locator(".stats-values")).toContainText("¥1,743.99");
   await expect(page.locator(".analytics-grid > section").first()).toContainText("成本排行");
-  await expect(page.locator(".series-list [data-series]:visible")).toHaveCount(13);
+  const scope = page.getByRole("switch", { name: "显示全部设备" });
+  const curves = page.locator(".series-list [data-series]:visible");
+  await expect(scope).toHaveAttribute("aria-checked", "false");
+  await expect(curves).toHaveCount(11);
+  await expect(curves.filter({ hasText: "Osmo Pocket 3" })).toHaveCount(0);
+  await scope.click();
+  await expect(scope).toHaveAttribute("aria-checked", "true");
+  await expect(curves).toHaveCount(13);
+  await expect(curves.filter({ hasText: "Osmo Pocket 3" })).toBeVisible();
+  await scope.click();
+  await expect(curves).toHaveCount(11);
   const series = page.locator('[data-series="macbook-pro-proledxdr-14"]');
   await expect(series).toContainText("MacBook Pro（PROLED XDR）");
   await expect(series).toContainText("¥1,691.58");
@@ -53,7 +63,12 @@ test("mobile chart uses the available width and retains device names", async ({ 
   await chart.focus();
   await chart.press("End");
   await expect(page.locator(".compact-date")).toHaveText("2026.11.20");
-  await expect(page.locator('.crossing-row[data-crossing="dji-pocket-3"]')).toContainText("Osmo Pocket 3");
+  const osmo = page.locator('.crossing-row[data-crossing="dji-pocket-3"]');
+  await expect(osmo).toHaveCount(0);
+  await page.getByRole("switch", { name: "显示全部设备" }).click();
+  await chart.focus();
+  await chart.press("End");
+  await expect(osmo).toContainText("Osmo Pocket 3");
   expect((await page.locator(".stats-top").boundingBox())!.height).toBe(initialHeight);
   await page.getByRole("navigation", { name: "主导航" }).getByRole("link", { name: "设备" }).click();
   await expect(page.getByRole("group", { name: "品牌" })).toBeHidden();
